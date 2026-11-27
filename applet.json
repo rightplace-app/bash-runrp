@@ -1,0 +1,1602 @@
+{
+  "schemaVersion": 2,
+  "runtime": "portable",
+  "id": "@rightplace/bash-run",
+  "version": "0.4.0",
+  "package": {
+    "sdkVersion": "^0.1.0",
+    "minHostVersion": "1.0.0-rc.20",
+    "publisher": {
+      "name": "RightPlace"
+    },
+    "requiresPlatformApi": {
+      "methods": 1
+    }
+  },
+  "name": "Bash Run",
+  "author": "RightPlace Team",
+  "icon": "SquareChevronRight",
+  "color": "#22c55e",
+  "category": "Development",
+  "description": "Save bash scripts with named inputs and run them on demand. Output streams live into the script's card; every run is recorded with its exit code, working directory, and the values it ran with.",
+  "agent_instruction": "A collection of user-authored bash scripts. Each script has a body that may reference variables as {{name}}, a per-variable default value and optional saved override, and an optional working directory (empty = the project folder, relative = under it, absolute = itself).\n\nRead methods (safe): listScripts, getScript, listRuns, getRun, health. Write methods (mutating but recoverable): createScript, updateScript, setScriptValues, resetScriptValues, pinRun, cancelRun. Destructive methods (irreversible or executing): startRun, deleteScript, deleteRun — all three ship disabled by default and the user must enable them before you can call them.\n\nstartRun executes arbitrary shell on the user's machine. It returns a runId immediately and streams output as bashRun.output events, ending with a bashRun.status event; read the finished log and exit code with getRun. setScriptValues writes a variable's saved override and never touches its default value.",
+  "maturity": "stable",
+  "published": true,
+  "defaultTabType": "bash_run",
+  "resourceTypes": [
+    "bash_run"
+  ],
+  "scopes": [
+    "bash_run:read",
+    "bash_run:write",
+    "bash_run:execute",
+    "events:emit",
+    "resources:read",
+    "lifecycle:resources",
+    "projectDb:read",
+    "projectDb:write",
+    "system:sidecar",
+    "search:index",
+    "process:execute",
+    "filesystem:read"
+  ],
+  "categories": [
+    {
+      "id": "scripts",
+      "label": "Scripts"
+    },
+    {
+      "id": "values",
+      "label": "Custom values"
+    },
+    {
+      "id": "runs",
+      "label": "Runs"
+    },
+    {
+      "id": "meta",
+      "label": "Metadata"
+    }
+  ],
+  "methods": [
+    {
+      "name": "@rightplace/bash-run.health",
+      "category": "meta",
+      "permission": "bash_run:read",
+      "defaultEnabled": true,
+      "description": "Liveness probe — sidecar pid, node version, applet id, and the number of bash runs this sidecar is currently supervising. No params required.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "appletId": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "nodeVersion": {
+            "type": "string"
+          },
+          "serverTs": {
+            "type": "integer"
+          },
+          "activeRuns": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "appletId",
+          "pid",
+          "nodeVersion",
+          "serverTs",
+          "activeRuns"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only",
+        "metadata",
+        "health"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.getResourceContext",
+      "category": "meta",
+      "permission": "bash_run:read",
+      "defaultEnabled": true,
+      "description": "Live markdown summary of a Bash Run resource — its scripts, their variables and working directories, and each one's most recent run.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "folderPath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "markdown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "markdown"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only",
+        "context"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.initResource",
+      "category": "meta",
+      "permission": "bash_run:write",
+      "defaultEnabled": true,
+      "description": "Create or migrate a Bash Run resource's bash.db, then mark any run left mid-flight by a restart as interrupted. Idempotent.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "folderPath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "initialized": {
+            "type": "boolean",
+            "const": true
+          },
+          "swept": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "initialized",
+          "swept"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write",
+        "metadata"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.listScripts",
+      "category": "scripts",
+      "permission": "bash_run:read",
+      "defaultEnabled": true,
+      "description": "List every script in this Bash Run applet, each with its variable definitions (name, default value, and saved override).",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "folder": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "sort_order": {
+              "type": "integer"
+            },
+            "created_at": {
+              "type": "integer"
+            },
+            "updated_at": {
+              "type": "integer"
+            },
+            "vars": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "script_id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "default_value": {
+                    "type": "string"
+                  },
+                  "saved_value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sort_order": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "script_id",
+                  "name",
+                  "default_value",
+                  "saved_value",
+                  "sort_order"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "description",
+            "folder",
+            "body",
+            "sort_order",
+            "created_at",
+            "updated_at",
+            "vars"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only",
+        "list"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.getScript",
+      "category": "scripts",
+      "permission": "bash_run:read",
+      "defaultEnabled": true,
+      "description": "Fetch one script by id, including its variable definitions.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "scriptId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "scriptId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "sort_order": {
+                "type": "integer"
+              },
+              "created_at": {
+                "type": "integer"
+              },
+              "updated_at": {
+                "type": "integer"
+              },
+              "vars": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "script_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "default_value": {
+                      "type": "string"
+                    },
+                    "saved_value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sort_order": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "script_id",
+                    "name",
+                    "default_value",
+                    "saved_value",
+                    "sort_order"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description",
+              "folder",
+              "body",
+              "sort_order",
+              "created_at",
+              "updated_at",
+              "vars"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only",
+        "single"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.createScript",
+      "category": "scripts",
+      "permission": "bash_run:write",
+      "defaultEnabled": true,
+      "description": "Create a bash script. `folder` is optional: empty means the project folder, a relative path resolves under it, an absolute path is used as-is. `body` may reference variables as {{name}}.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "folder": {
+            "type": "string",
+            "default": ""
+          },
+          "body": {
+            "type": "string",
+            "default": ""
+          },
+          "vars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "default_value": {
+                  "type": "string",
+                  "default": ""
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "resourceId",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "integer"
+          },
+          "vars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "script_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "default_value": {
+                  "type": "string"
+                },
+                "saved_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sort_order": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "script_id",
+                "name",
+                "default_value",
+                "saved_value",
+                "sort_order"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "folder",
+          "body",
+          "sort_order",
+          "created_at",
+          "updated_at",
+          "vars"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:setter",
+        "safety:write",
+        "single"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.updateScript",
+      "category": "scripts",
+      "permission": "bash_run:write",
+      "defaultEnabled": true,
+      "description": "Update a script. Omitted fields are left alone. Passing `vars` replaces the variable list: surviving names keep their saved override, removed names lose it.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "scriptId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "vars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "default_value": {
+                  "type": "string",
+                  "default": ""
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "resourceId",
+          "scriptId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "integer"
+          },
+          "vars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "script_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "default_value": {
+                  "type": "string"
+                },
+                "saved_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sort_order": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "script_id",
+                "name",
+                "default_value",
+                "saved_value",
+                "sort_order"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "folder",
+          "body",
+          "sort_order",
+          "created_at",
+          "updated_at",
+          "vars"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:setter",
+        "safety:write",
+        "single"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.deleteScript",
+      "category": "scripts",
+      "permission": "bash_run:write",
+      "defaultEnabled": false,
+      "description": "Delete a script and, by FK cascade, its variables and entire run history. Not reversible.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "scriptId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "scriptId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:setter",
+        "safety:destructive",
+        "single"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.setScriptValues",
+      "category": "values",
+      "permission": "bash_run:write",
+      "defaultEnabled": true,
+      "description": "Remember the values to prefill next time this script runs. Writes each variable's saved override; the default value is left untouched. Unknown variable names are ignored.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "scriptId": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "resourceId",
+          "scriptId",
+          "values"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "script_id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "default_value": {
+              "type": "string"
+            },
+            "saved_value": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sort_order": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "script_id",
+            "name",
+            "default_value",
+            "saved_value",
+            "sort_order"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "tags": [
+        "kind:setter",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.resetScriptValues",
+      "category": "values",
+      "permission": "bash_run:write",
+      "defaultEnabled": true,
+      "description": "Drop saved overrides so the script's variables fall back to their default values. Pass `names` to reset a subset, or omit it to reset every variable.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "scriptId": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "resourceId",
+          "scriptId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "script_id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "default_value": {
+              "type": "string"
+            },
+            "saved_value": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sort_order": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "script_id",
+            "name",
+            "default_value",
+            "saved_value",
+            "sort_order"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "tags": [
+        "kind:setter",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.startRun",
+      "category": "runs",
+      "permission": "bash_run:execute",
+      "defaultEnabled": false,
+      "description": "Execute a script's bash body; returns a runId immediately. Output streams as `bashRun.output` events, ending with `bashRun.status`; read the final log and exit code with getRun. `values` overrides variables for this run only.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "scriptId": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "resourceId",
+          "scriptId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "unbound": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "runId",
+          "cwd",
+          "unbound"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:destructive",
+        "execute"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.cancelRun",
+      "category": "runs",
+      "permission": "bash_run:execute",
+      "defaultEnabled": true,
+      "description": "Stop a running script (SIGTERM to its process group, SIGKILL after 3s). Returns cancelled:false when the run already finished or was lost to a sidecar restart — that is a no-op, not an error.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "runId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelled"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write",
+        "execute"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.settleRun",
+      "category": "runs",
+      "permission": "bash_run:execute",
+      "defaultEnabled": false,
+      "description": "Internal: Core calls this once when a script process exits (its P1 onExit handler). Writes the run row (status, exit code, log), prunes history and emits the terminal bashRun.status.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "scriptId": {
+            "type": "string"
+          },
+          "processKey": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "exitCode": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "signal": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "log": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "stream": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stream",
+                "text"
+              ]
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resourceId",
+          "runId",
+          "scriptId"
+        ],
+        "additionalProperties": true
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "settled": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "settled"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:destructive",
+        "execute"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.listRuns",
+      "category": "runs",
+      "permission": "bash_run:read",
+      "defaultEnabled": true,
+      "description": "List a script's runs, newest first, without their logs. Unpinned runs are pruned to the most recent 50 per script.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "scriptId": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        },
+        "required": [
+          "resourceId",
+          "scriptId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "script_id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "running",
+                "success",
+                "failed",
+                "cancelled",
+                "interrupted"
+              ]
+            },
+            "exit_code": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cwd": {
+              "type": "string"
+            },
+            "values_json": {
+              "type": "string"
+            },
+            "started_at": {
+              "type": "integer"
+            },
+            "finished_at": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "is_pinned": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "script_id",
+            "status",
+            "exit_code",
+            "cwd",
+            "values_json",
+            "started_at",
+            "finished_at",
+            "is_pinned"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only",
+        "list"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.getRun",
+      "category": "runs",
+      "permission": "bash_run:read",
+      "defaultEnabled": true,
+      "description": "Fetch one run with its full output — `log` as a plain transcript and `segments` as [stream, text] pairs (0 = stdout, 1 = stderr).",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "runId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "script_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "success",
+                  "failed",
+                  "cancelled",
+                  "interrupted"
+                ]
+              },
+              "exit_code": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cwd": {
+                "type": "string"
+              },
+              "values_json": {
+                "type": "string"
+              },
+              "started_at": {
+                "type": "integer"
+              },
+              "finished_at": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "is_pinned": {
+                "type": "boolean"
+              },
+              "log": {
+                "type": "string"
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "script_id",
+              "status",
+              "exit_code",
+              "cwd",
+              "values_json",
+              "started_at",
+              "finished_at",
+              "is_pinned",
+              "log",
+              "segments"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only",
+        "single"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.pinRun",
+      "category": "runs",
+      "permission": "bash_run:write",
+      "defaultEnabled": true,
+      "description": "Save a run into history for keeps. Pinned runs are exempt from the 50-run prune.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "resourceId",
+          "runId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "script_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "success",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ]
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "values_json": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "script_id",
+          "status",
+          "exit_code",
+          "cwd",
+          "values_json",
+          "started_at",
+          "finished_at",
+          "is_pinned"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:setter",
+        "safety:write",
+        "single"
+      ]
+    },
+    {
+      "name": "@rightplace/bash-run.deleteRun",
+      "category": "runs",
+      "permission": "bash_run:write",
+      "defaultEnabled": false,
+      "description": "Delete one run and its stored output. Refuses while the run is still active.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "runId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:setter",
+        "safety:destructive",
+        "single"
+      ]
+    }
+  ],
+  "events": {
+    "publishes": [
+      "bashRun.output",
+      "bashRun.status"
+    ],
+    "subscribes": [
+      "resource-updated"
+    ]
+  },
+  "outboundUrl": [],
+  "folderTemplate": "rightplace/bash-runs/{slug}",
+  "addForm": {
+    "fields": [
+      {
+        "id": "name-env",
+        "type": "rp-name-env",
+        "key": "_meta",
+        "label": ""
+      }
+    ]
+  },
+  "frontend": {
+    "entry": "dist/index.js",
+    "mount": "mount"
+  },
+  "tools": [
+    "@rightplace/bash-run.health",
+    "@rightplace/bash-run.listScripts",
+    "@rightplace/bash-run.getScript",
+    "@rightplace/bash-run.createScript",
+    "@rightplace/bash-run.updateScript",
+    "@rightplace/bash-run.deleteScript",
+    "@rightplace/bash-run.setScriptValues",
+    "@rightplace/bash-run.resetScriptValues",
+    "@rightplace/bash-run.startRun",
+    "@rightplace/bash-run.cancelRun",
+    "@rightplace/bash-run.listRuns",
+    "@rightplace/bash-run.getRun",
+    "@rightplace/bash-run.pinRun",
+    "@rightplace/bash-run.deleteRun"
+  ],
+  "toolVersion": "2026-07-10-000001",
+  "skills": [
+    {
+      "id": "author-a-bash-script",
+      "title": "Author a bash script with templated inputs",
+      "description": "Use when the user says \"add a bash script\", \"save this command\", or \"make a script to deploy/build X\". Creates a script via @rightplace/bash-run.createScript: compose the body, reference inputs as {{name}}, declare each in vars[] with a default, and set the working directory (empty = project folder, relative = under it, absolute = as-is). Edit later with updateScript without losing run history.",
+      "path": "skills/author-a-bash-script.md",
+      "requires": [
+        {
+          "method": "@rightplace/bash-run.createScript",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/bash-run.updateScript",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "manage-custom-values",
+      "title": "Manage a script's custom values (defaults, saved overrides, per-run)",
+      "description": "Use when the user says \"always run this with X\", \"run it once with Y\", or \"reset the inputs to defaults\". Works the three value layers: default_value (permanent), saved_value (remembered override via setScriptValues, cleared by resetScriptValues), and the per-run values arg on startRun (one run only). Read effective values with getScript; never fold an override into the default.",
+      "path": "skills/manage-custom-values.md",
+      "requires": [
+        {
+          "method": "@rightplace/bash-run.setScriptValues",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/bash-run.resetScriptValues",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/bash-run.getScript",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "run-a-script-and-read-output",
+      "title": "Run a script and read its streamed output",
+      "description": "Use when the user says \"run this script\", \"execute the deploy\", or asks \"did it pass?\". Runs a script with @rightplace/bash-run.startRun (fire-and-forget: returns a runId immediately) then polls @rightplace/bash-run.getRun until status leaves running to read the log and exit code. Override values for one run only; cancel via cancelRun. startRun runs arbitrary shell and is disabled by default.",
+      "path": "skills/run-a-script-and-read-output.md",
+      "requires": [
+        {
+          "method": "@rightplace/bash-run.startRun",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/bash-run.getRun",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/bash-run.cancelRun",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/bash-run.getScript",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "review-run-history",
+      "title": "Review, keep, and prune run history",
+      "description": "Use when the user asks \"show me the last run\", \"did that script pass?\", or \"save/delete that run\". Lists past runs newest-first with @rightplace/bash-run.listRuns (summaries, no log), reads one with getRun (log + segments), pins a run with pinRun to survive the 50-run prune, and removes one with deleteRun (destructive, disabled by default; refuses while active).",
+      "path": "skills/review-run-history.md",
+      "requires": [
+        {
+          "method": "@rightplace/bash-run.listRuns",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/bash-run.getRun",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/bash-run.pinRun",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/bash-run.deleteRun",
+          "critical": false
+        }
+      ]
+    }
+  ],
+  "search": {
+    "categories": {
+      "script": {
+        "key": "bash_run_script",
+        "label": "Bash Scripts"
+      }
+    }
+  },
+  "portable": {
+    "profile": "portable-wasm-v1",
+    "methodsEntry": "dist/methods.wasm",
+    "commands": [
+      "cmd_get_resource",
+      "cmd_get_project",
+      "cmd_fs_stat"
+    ],
+    "processes": [
+      {
+        "id": "script",
+        "program": "bash",
+        "cwd": "project-or-absolute",
+        "events": [
+          "bashRun.output"
+        ]
+      }
+    ]
+  }
+}
