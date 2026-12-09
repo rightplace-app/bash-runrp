@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "portable",
   "id": "@rightplace/bash-run",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",
@@ -17,7 +17,7 @@
   "author": "RightPlace Team",
   "icon": "SquareChevronRight",
   "color": "#22c55e",
-  "category": "Development",
+  "category": "Core",
   "description": "Save bash scripts with named inputs and run them on demand. Output streams live into the script's card; every run is recorded with its exit code, working directory, and the values it ran with.",
   "agent_instruction": "A collection of user-authored bash scripts. Each script has a body that may reference variables as {{name}}, a per-variable default value and optional saved override, and an optional working directory (empty = the project folder, relative = under it, absolute = itself).\n\nRead methods (safe): listScripts, getScript, listRuns, getRun, health. Write methods (mutating but recoverable): createScript, updateScript, setScriptValues, resetScriptValues, pinRun, cancelRun. Destructive methods (irreversible or executing): startRun, deleteScript, deleteRun — all three ship disabled by default and the user must enable them before you can call them.\n\nstartRun executes arbitrary shell on the user's machine. It returns a runId immediately and streams output as bashRun.output events, ending with a bashRun.status event; read the finished log and exit code with getRun. setScriptValues writes a variable's saved override and never touches its default value.",
   "maturity": "stable",
